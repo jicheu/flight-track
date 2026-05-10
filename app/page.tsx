@@ -182,6 +182,7 @@ export default function Home() {
   const [flights, setFlights] = useState<Flight[]>([]);
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [useLive, setUseLive] = useState(false);
   const [colorMode, setColorMode] = useState<ColorMode>("auto");
@@ -224,20 +225,30 @@ export default function Home() {
     localStorage.setItem("useLive", String(val));
   };
 
-  const search = useCallback(async (value: string, mock: boolean) => {
+  const search = useCallback(async (value: string, useLiveData: boolean) => {
     if (!value.trim()) {
       setFlights([]);
       setSearched(false);
+      setError(null);
       return;
     }
     setLoading(true);
     setSearched(true);
+    setError(null);
     try {
       const params = new URLSearchParams({ q: value.trim() });
-      if (!mock) params.set("mock", "true");
+      if (!useLiveData) params.set("mock", "true");
       const res = await fetch(`/api/flights?${params}`);
       const data = await res.json();
-      setFlights(data.flights ?? []);
+      if (data.error) {
+        setError(data.error);
+        setFlights([]);
+      } else {
+        setFlights(data.flights ?? []);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to fetch flights");
+      setFlights([]);
     } finally {
       setLoading(false);
     }
@@ -287,9 +298,17 @@ export default function Home() {
           <button
             type="submit"
             disabled={loading || !query.trim()}
-            className="rounded-xl bg-blue-600 px-6 py-3 text-white font-semibold shadow-sm hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            className="rounded-xl bg-blue-600 px-6 py-3 text-white font-semibold shadow-sm hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
           >
-            {loading ? "..." : "Search"}
+            {loading ? (
+              <>
+                <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                </svg>
+                Searching
+              </>
+            ) : "Search"}
           </button>
         </form>
 
@@ -304,7 +323,16 @@ export default function Home() {
             <p className="text-center text-gray-400 text-sm">Searching…</p>
           )}
 
-          {!loading && searched && flights.length === 0 && (
+          {!loading && error && (
+            <div className="text-center p-4 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800">
+              <p className="text-red-600 dark:text-red-400 text-sm font-medium">
+                Failed to fetch flights
+              </p>
+              <p className="text-red-500 dark:text-red-500 text-xs mt-1">{error}</p>
+            </div>
+          )}
+
+          {!loading && !error && searched && flights.length === 0 && (
             <p className="text-center text-gray-400 text-sm">
               No flights found for &ldquo;{query}&rdquo;.
             </p>
